@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src https://dghhqyeuwrmllnlgqqzb.supabase.co; form-action 'none'; base-uri 'none'">
+<title>لوحة المطور</title>
+<style>
+:root{--bg:#0f1115;--card:#181b22;--bd:#2a2f3a;--tx:#e8eaf0;--mu:#9aa3b2;--ac:#4f8cff;--ok:#2ecc71;--bad:#ff5c5c;--warn:#f5a524}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,Segoe UI,Tahoma,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px}
+h1{font-size:19px;margin:6px 0}h2{font-size:16px;margin:14px 0 6px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:12px;margin:10px 0}
+input,select,textarea,button{font:inherit;color:var(--tx);background:#10131a;border:1px solid var(--bd);border-radius:8px;padding:8px 10px;max-width:100%}
+input,select,textarea{width:100%;margin:3px 0}button{background:var(--ac);border-color:var(--ac);cursor:pointer;color:#fff;margin:3px 2px}
+button.sec{background:#222735;border-color:var(--bd)}button.bad{background:var(--bad);border-color:var(--bad)}button.ok{background:var(--ok);border-color:var(--ok);color:#06210f}
+.row{display:flex;gap:8px;flex-wrap:wrap}.row>*{flex:1 1 140px}.tabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}.tabs button{flex:0 0 auto}.tabs button.on{background:var(--ac)}.tabs button:not(.on){background:#222735;border-color:var(--bd)}
+table{width:100%;border-collapse:collapse;font-size:13px}td,th{padding:6px;border-bottom:1px solid var(--bd);text-align:right;vertical-align:top}
+.pill{display:inline-block;padding:1px 8px;border-radius:99px;font-size:12px;background:#222735}.s-active,.s-member,.s-developer{color:var(--ok)}.s-trial{color:var(--ac)}.s-suspended,.s-expired{color:var(--warn)}.s-cancelled{color:var(--bad)}
+.mu{color:var(--mu);font-size:13px}.err{color:var(--bad)}.good{color:var(--ok)}.code{font-family:monospace;direction:ltr;display:inline-block;background:#10131a;padding:2px 8px;border-radius:6px;margin:2px}
+.mono{direction:ltr;unicode-bidi:plaintext;word-break:break-all}.hide{display:none}.bar{display:flex;gap:6px;align-items:center;justify-content:space-between}
+body.light{--bg:#DEFAFB;--card:#fff;--bd:#E2E8F0;--tx:#0F172A;--mu:#475569;--ac:#00B4B8;--ok:#16a34a;--bad:#dc2626;--warn:#d97706;background:linear-gradient(#DEFAFB,#CCF4F6);min-height:100vh}
+body.light input,body.light select,body.light textarea{background:#fff;color:#0F172A}body.light button.sec,body.light .tabs button:not(.on){background:#F1F5F9;color:#0F172A;border-color:#E2E8F0}body.light .pill,body.light .code{background:#F1F5F9}body.light button.ok{color:#fff}
+</style>
+</head>
+<body><div class="wrap" id="app"></div>
+<script>
+'use strict';
+try { if (window.localStorage.getItem('dpt') !== 'dark') document.body.classList.add('light'); } catch (e) {}
+// Public values only. The anon key is meant to be public; all security is in the server functions + 2-step login.
+const URL_BASE = 'https://dghhqyeuwrmllnlgqqzb.supabase.co';
+const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRnaGhxeWV1d3JtbGxubGdxcXpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMzcyOTUsImV4cCI6MjExMTcxMzI5NX0.L-Fcw5iixDOV-j5fOEm3cAUzOKfRex3gUas5bvvs3JI';
+const SS = window.localStorage;   // owner choice: keep this panel signed in on this device (refresh token, panel origin only); logout clears it
+let S = { tok: null, ref: null, email: '', factor: null, aal: '', tab: 'users', apps: [], app: '', msg: '', msgErr: false, data: {}, busy: false };
+try { const j = JSON.parse(SS.getItem('dp') || 'null'); if (j) { S.tok = j.tok; S.ref = j.ref; S.email = j.email || ''; } } catch (e) {}
+const $ = (id) => document.getElementById(id);
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function save() { SS.setItem('dp', JSON.stringify({ tok: S.tok, ref: S.ref, email: S.email })); }
+function toast(m, bad) { S.msg = m; S.msgErr = !!bad; const el = $('msg'); if (el) { el.textContent = m; el.className = bad ? 'err' : 'good'; } }
+function fmt(ts) { if (!ts) return '-'; const d = new Date(ts * 1000); const p = (n) => String(n).padStart(2, '0'); return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()); }
+function left(ts) { if (!ts) return ''; const d = Math.ceil((ts * 1000 - Date.now()) / 864e5); return d > 0 ? ' (' + d + ' يوم)' : ' (انتهى)'; }
+const ST = { trial: 'تجربة', active: 'مشترك', suspended: 'موقوف', cancelled: 'ملغي', expired: 'منتهي', member: 'عضو', developer: 'مطور' };
+
+async function raw(path, opt) {
+  const r = await fetch(URL_BASE + path, opt);
+  let j = null; try { j = await r.json(); } catch (e) {}
+  return { ok: r.ok, status: r.status, j };
+}
+async function auth(path, body, token) {
+  return raw('/auth/v1' + path, { method: body === undefined ? 'GET' : 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + (token || ANON), 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) });
+}
+function setSession(j) { S.tok = j.access_token; S.ref = j.refresh_token; save(); }
+function aalOf(tok) { try { const b = tok.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(b + '==='.slice((b.length + 3) % 4))).aal || ''; } catch (e) { return ''; } }
+async function refresh() {
+  if (!S.ref) return false;
+  const r = await auth('/token?grant_type=refresh_token', { refresh_token: S.ref });
+  if (r.ok && r.j && r.j.access_token) { setSession(r.j); return true; }
+  return false;
+}
+const NETLOG = [];
+async function rpc(fn, args, retry) {
+  const t0 = Date.now();
+  const r = await raw('/rest/v1/rpc/' + fn, { method: 'POST', headers: { apikey: ANON, Authorization: 'Bearer ' + S.tok, 'Content-Type': 'application/json' }, body: JSON.stringify(args || {}) });
+  NETLOG.push({ fn, ms: Date.now() - t0, st: r.status, at: Date.now() }); if (NETLOG.length > 60) NETLOG.shift();
+  if (r.status === 401 && !retry && await refresh()) return rpc(fn, args, true);
+  if (!r.ok) { const m = (r.j && (r.j.message || r.j.error_description || r.j.msg)) || ('خطأ ' + r.status); const e = new Error(m); e.status = r.status; throw e; }
+  return r.j;
+}
+function logout() { S.tok = S.ref = null; S.aal = ''; S.apps = []; S.app = ''; S.data = {}; S.q = ''; S.st = ''; S.msg = ''; SS.removeItem('dp'); viewLogin(); }
+
+// ---------- screens ----------
+function shell(inner) { return '<div class="bar"><h1>لوحة المطور</h1><span class="mu">' + esc(S.email) + ' ' + '<button class="sec" id="thm">الوضع</button> ' + (S.tok ? '<button class="sec" id="out">خروج</button>' : '') + '</span></div><div id="msg" class="' + (S.msgErr ? 'err' : 'good') + '">' + esc(S.msg) + '</div>' + inner; }
+function viewLogin() {
+  $('app').innerHTML = shell('<div class="card"><h2>تسجيل الدخول</h2><input id="em" type="email" autocomplete="username" placeholder="الإيميل" dir="ltr"><input id="pw" type="password" autocomplete="current-password" placeholder="كلمة السر" dir="ltr"><button id="go">دخول</button><div class="mu">الدخول بالإيميل وكلمة السر فقط، وتفضل مسجّل دخول على هذا الجهاز.</div></div>');
+  $('go').onclick = async () => {
+    const em = $('em').value.trim(), pw = $('pw').value; if (!em || !pw) return toast('اكتب الإيميل وكلمة السر', 1);
+    $('go').disabled = true;
+    const r = await auth('/token?grant_type=password', { email: em, password: pw });
+    $('go').disabled = false;
+    if (!r.ok || !r.j || !r.j.access_token) return toast('بيانات الدخول غير صحيحة', 1);
+    S.email = em; setSession(r.j); S.msg = ''; S.msgErr = false; boot();
+  };
+  $('pw').onkeydown = (e) => { if (e.key === 'Enter') $('go').click(); };
+}
+async function boot() {
+  if (!S.tok) return viewLogin();
+  S.aal = aalOf(S.tok);
+  const u = await auth('/user', undefined, S.tok);
+  if (u.status === 401 && await refresh()) return boot();
+  if (!u.ok) { logout(); return; }
+  const f = ((u.j && u.j.factors) || []).filter((x) => x.factor_type === 'totp');
+  const ver = f.filter((x) => x.status === 'verified')[0];
+  /* TOTP not required by owner decision */
+  try { S.apps = await rpc('admin_apps'); } catch (e) { S.apps = []; S.msg = ''; const bad = e.status === 401 || e.status === 403 || /forbidden|42501/.test(e.message); $('app').innerHTML = shell('<div class="card err">' + (bad ? 'هذا الحساب ليس حساب مطور على هذا السيرفر.' : 'تعذر الاتصال: ' + esc(e.message)) + '</div>'); const o = $('out'); if (o) o.onclick = logout; return; }
+  if (!S.app && S.apps.length) S.app = S.apps[0].id;
+  render();
+}
+async function challengeAndVerify(fid, code) {
+  const c = await auth('/factors/' + fid + '/challenge', {}, S.tok);
+  if (!c.ok || !c.j || !c.j.id) return false;
+  const v = await auth('/factors/' + fid + '/verify', { challenge_id: c.j.id, code }, S.tok);
+  if (v.ok && v.j && v.j.access_token) { setSession(v.j); return true; }
+  return false;
+}
+function viewVerify(fid) {
+  $('app').innerHTML = shell('<div class="card"><h2>كود التحقق</h2><div class="mu">افتح تطبيق المصادقة (Google Authenticator) واكتب الكود المكوّن من 6 أرقام.</div><input id="cd" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr" placeholder="000000"><button id="vf">تأكيد</button></div>');
+  $('vf').onclick = async () => { const c = $('cd').value.replace(/\D/g, ''); if (c.length !== 6) return toast('اكتب 6 أرقام', 1);
+    if (await challengeAndVerify(fid, c)) { S.msg = ''; boot(); } else toast('الكود غير صحيح أو انتهى، جرب كود جديد', 1); };
+  $('cd').onkeydown = (e) => { if (e.key === 'Enter') $('vf').click(); };
+}
+async function viewEnroll() {
+  $('app').innerHTML = shell('<div class="card">جاري تجهيز التسجيل...</div>');
+  // remove an old half-finished factor so enrollment can be repeated
+  const u = await auth('/user', undefined, S.tok);
+  for (const f of ((u.j && u.j.factors) || [])) if (f.factor_type === 'totp' && f.status !== 'verified') await raw('/auth/v1/factors/' + f.id, { method: 'DELETE', headers: { apikey: ANON, Authorization: 'Bearer ' + S.tok } });
+  const r = await auth('/factors', { factor_type: 'totp', friendly_name: 'panel-' + Date.now() }, S.tok);
+  if (!r.ok || !r.j || !r.j.totp) { $('app').innerHTML = shell('<div class="card err">تعذر بدء التسجيل. تأكد إن MFA (TOTP) مفعّل في إعدادات Supabase.</div>'); return; }
+  const qr = String(r.j.totp.qr_code || ''), sec = String(r.j.totp.secret || '');
+  const img = qr.indexOf('data:image/svg+xml') === 0 ? '<img alt="QR" style="background:#fff;border-radius:8px;width:200px;height:200px" src="' + esc(qr) + '">' : '';
+  $('app').innerHTML = shell('<div class="card"><h2>تفعيل التحقق بخطوتين (أول مرة)</h2><div class="mu">1) افتح Google Authenticator واختر إضافة حساب.<br>2) امسح الرمز، أو اكتب المفتاح السري يدويًا (لو بتستخدم نفس الموبايل اكتب المفتاح).<br>3) اكتب الكود اللي ظهر.</div>' + img + '<div class="mono code" id="sec">' + esc(sec) + '</div><div class="mu">احتفظ بالمفتاح السري في مكان آمن: لو ضاع الموبايل هتحتاجه.</div><input id="cd" inputmode="numeric" maxlength="6" dir="ltr" placeholder="000000"><button id="vf">تفعيل</button></div>');
+  $('vf').onclick = async () => { const c = $('cd').value.replace(/\D/g, ''); if (c.length !== 6) return toast('اكتب 6 أرقام', 1);
+    if (await challengeAndVerify(r.j.id, c)) { S.msg = 'تم التفعيل'; S.msgErr = false; boot(); } else toast('الكود غير صحيح، جرب كود جديد', 1); };
+}
+
+const TABS = [['users', 'العملاء'], ['codes', 'الأكواد'], ['apps', 'التطبيقات'], ['plans', 'الباقات'], ['sales', 'المبيعات'], ['anns', 'الإعلانات'], ['resets', 'طلبات الاسترجاع'], ['authform', 'نموذج الدخول'], ['config', 'الإعدادات عن بعد'], ['stats', 'إحصائيات'], ['settings', 'عام'], ['audit', 'السجل'], ['export', 'نسخة']];
+function render() {
+  if (!S.tok) return viewLogin();
+  if (S.aal !== 'aal2') return boot();
+  const appSel = '<select id="appsel">' + S.apps.map((a) => '<option value="' + esc(a.id) + '"' + (a.id === S.app ? ' selected' : '') + '>' + esc(a.name) + ' (' + esc(a.id) + ')</option>').join('') + '</select>';
+  $('app').innerHTML = shell('<div class="card row"><div>التطبيق ' + appSel + '</div></div><div class="tabs">' + TABS.map((t) => '<button data-tab="' + t[0] + '" class="' + (S.tab === t[0] ? 'on' : '') + '">' + t[1] + '</button>').join('') + '</div><div id="body"></div>');
+  $('appsel').onchange = (e) => { S.app = e.target.value; render(); };
+  document.querySelectorAll('[data-tab]').forEach((b) => { b.onclick = () => { S.tab = b.dataset.tab; render(); }; });
+  const o = $('out'); if (o) o.onclick = logout;
+  const th = $('thm'); if (th) th.onclick = () => { const l = document.body.classList.toggle('light'); try { SS.setItem('dpt', l ? 'light' : 'dark'); } catch (e) {} };
+  (VIEWS[S.tab] || VIEWS.users)().catch((e) => toast(e.message, 1));
+}
+function act(fn, args, okMsg, after) { return async () => { try { await rpc(fn, args); toast(okMsg || 'تم'); if (after) after(); else render(); } catch (e) { toast(e.message, 1); } }; }
+function num(id) { const v = parseInt($(id).value, 10); return isNaN(v) ? null : v; }
+function addDays(d) { return new Date(Date.now() + d * 864e5).toISOString(); }
+
+
+const SECTIONS = [['clients', 'العملاء'], ['contracts', 'العقود'], ['reports', 'التقارير'], ['settings', 'الإعدادات']];
+async function openDetail(card, r) {
+  const box = card.querySelector('[data-box]');
+  if (box.dataset.open) { box.innerHTML = ''; box.dataset.open = ''; return; }
+  box.dataset.open = '1'; box.innerHTML = '<div class="mu">جارٍ التحميل...</div>';
+  const [codes, cfgs] = await Promise.all([rpc('admin_codes', { p_app: r.app_id, p_limit: 500 }), rpc('admin_configs', { p_app: r.app_id })]);
+  const mine = codes.filter((c) => c.used_entitlement === r.id), cf = cfgs.filter((c) => c.entitlement_id === r.id);
+  const hid = (cf.filter((c) => c.key === 'hidden_sections')[0] || {}).value || [];
+  box.innerHTML = '<div class="card"><h2>إيقاف هذا المستخدم</h2>' +
+    '<label><input type="radio" name="m' + r.id + '" value="temp" checked style="width:auto"> إيقاف مؤقت (يبقى موقوفًا حتى تستأنف)</label><br>' +
+    '<label><input type="radio" name="m' + r.id + '" value="period" style="width:auto"> إيقاف لمدة معينة (يعود تلقائيًا) <input data-f="sd" inputmode="numeric" dir="ltr" placeholder="عدد الأيام" style="width:110px"></label><br>' +
+    '<label><input type="radio" name="m' + r.id + '" value="final" style="width:auto"> إيقاف نهائي (لا يعود إلا بتفعيل جديد منك)</label>' +
+    '<div class="row"><button data-d="susp" class="bad">تنفيذ الإيقاف</button><button data-d="resume" class="ok">استئناف الإيقاف</button></div></div>' +
+    '<div class="card"><h2>أكواد هذا المستخدم</h2>' + (mine.length ? '<table>' + mine.map((c) => '<tr><td>' + esc(c.label || '-') + '</td><td>' + c.days + ' يوم</td><td>' + fmt(c.used_at) + '</td></tr>').join('') + '</table>' : '<div class="mu">لا توجد أكواد مستخدمة</div>') +
+    '<div class="row"><input data-f="cd" inputmode="numeric" dir="ltr" placeholder="أيام الكود"><button data-d="code" class="sec">توليد كود جديد</button></div><div class="mu">الكود يظهر مرة واحدة فقط.</div></div>' +
+    '<div class="card"><h2>الأقسام الظاهرة لهذا المستخدم</h2><div class="row">' + SECTIONS.map((x) => '<label><input type="checkbox" data-sec="' + x[0] + '" style="width:auto"' + (hid.indexOf(x[0]) < 0 ? ' checked' : '') + '> ' + x[1] + '</label>').join('') + '</div><button data-d="sec" class="sec">حفظ</button></div>' +
+    '<div class="card"><h2>إعدادات خاصة بهذا المستخدم (إضافات)</h2>' + (cf.length ? '<table>' + cf.map((c) => '<tr><td class="mono">' + esc(c.key) + '</td><td class="mono">' + esc(JSON.stringify(c.value)) + '</td><td><button class="bad" data-cd="' + esc(c.key) + '">حذف</button></td></tr>').join('') + '</table>' : '<div class="mu">لا توجد</div>') +
+    '<div class="row"><input data-f="ck" dir="ltr" placeholder="المفتاح"><input data-f="cv" dir="ltr" placeholder="القيمة JSON"><button data-d="cfg" class="sec">حفظ</button></div></div>' +
+    '<div class="card"><h2>سجل المالك</h2><div class="mu">لا توجد بيانات عملاء المالك على هذا الخادم، فلا شيء يُعرض هنا. الاسم: ' + esc(r.label || '-') + ' | ملاحظة: ' + esc(r.note || '-') + '</div></div>';
+  const f = (n) => box.querySelector('[data-f=' + n + ']'), run = async (fn) => { try { await fn(); toast('تم'); openDetailRefresh(card, r); } catch (e) { toast(e.message, 1); } };
+  box.querySelector('[data-d=susp]').onclick = () => run(async () => {
+    const m = box.querySelector('input[name=m' + r.id + ']:checked').value;
+    if (m === 'final') { if (!confirm('إيقاف نهائي؟')) throw new Error('أُلغي'); await rpc('admin_set_override', { p_ent: r.id, p_override: 'cancelled', p_until: null }); }
+    else if (m === 'period') { const d = parseInt(f('sd').value, 10); if (!d || d < 1) throw new Error('اكتب عدد الأيام'); await rpc('admin_set_override', { p_ent: r.id, p_override: 'suspended', p_until: addDays(d) }); }
+    else await rpc('admin_set_override', { p_ent: r.id, p_override: 'suspended', p_until: null });
+  });
+  box.querySelector('[data-d=resume]').onclick = () => run(() => rpc('admin_set_override', { p_ent: r.id, p_override: 'none', p_until: null }));
+  box.querySelector('[data-d=code]').onclick = async () => { try { const d = parseInt(f('cd').value, 10); if (!d || d < 1) return toast('اكتب أيام الكود', 1); const c = await rpc('admin_make_codes', { p_app: r.app_id, p_count: 1, p_days: d, p_plan: null, p_label: r.email || r.label || '', p_valid_days: 90, p_member: false }); prompt('الكود (يظهر مرة واحدة، انسخه):', c[0]); toast('تم توليد الكود'); } catch (e) { toast(e.message, 1); } };
+  box.querySelector('[data-d=sec]').onclick = () => run(() => rpc('admin_set_config', { p_app: null, p_ent: r.id, p_key: 'hidden_sections', p_value: Array.from(box.querySelectorAll('[data-sec]')).filter((x) => !x.checked).map((x) => x.dataset.sec) }));
+  box.querySelector('[data-d=cfg]').onclick = () => run(async () => { const k = f('ck').value.trim(); if (!k) throw new Error('اكتب المفتاح'); await rpc('admin_set_config', { p_app: null, p_ent: r.id, p_key: k, p_value: JSON.parse(f('cv').value) }); });
+  box.querySelectorAll('[data-cd]').forEach((b) => { b.onclick = () => run(() => rpc('admin_set_config', { p_app: null, p_ent: r.id, p_key: b.dataset.cd, p_value: null })); });
+}
+function openDetailRefresh(card, r) { const box = card.querySelector('[data-box]'); box.dataset.open = ''; openDetail(card, r).catch((e) => toast(e.message, 1)); }
+
+const VIEWS = {
+  async users() {
+    const q = S.q || '', st = S.st || '';
+    const rows = await rpc('admin_list', { p_app: S.app, p_status: st || null, p_q: q, p_limit: 100 });
+    $('body').innerHTML = '<div class="card row"><input id="q" placeholder="بحث بالإيميل أو الاسم" value="' + esc(q) + '"><select id="st"><option value="">كل الحالات</option>' + Object.keys(ST).filter((k) => k !== 'developer').map((k) => '<option value="' + k + '"' + (k === st ? ' selected' : '') + '>' + ST[k] + '</option>').join('') + '</select><button id="sr">بحث</button></div>' +
+      '<div class="mu">' + rows.length + ' عميل</div>' + rows.map((r) => '<div class="card" data-id="' + r.id + '"><div class="bar"><b class="mono">' + esc(r.email || '-') + '</b><span class="pill s-' + esc(r.status) + '">' + esc(ST[r.status] || r.status) + '</span></div>' +
+        '<div class="mu">' + esc(r.label) + ' ' + esc(r.note) + '</div><div class="mu">تجربة حتى: ' + fmt(r.trial_end) + left(r.trial_end) + ' | اشتراك حتى: ' + fmt(r.paid_until) + left(r.paid_until) + '<br>آخر ظهور: ' + fmt(r.last_seen) + ' | الجهاز النشط: <span class="mono">' + esc(r.active_device || 'لا يوجد') + '</span> | الإصدار: ' + esc(r.last_version) + (r.override !== 'none' ? '<br>تجاوز: ' + esc(r.override) + (r.suspended_until ? ' حتى ' + fmt(r.suspended_until) : '') : '') + '</div>' +
+        '<div class="row"><input data-f="days" inputmode="numeric" placeholder="عدد الأيام" dir="ltr"><button data-a="trial" class="sec">تجربة من الآن (أيام)</button><button data-a="extend" class="ok">أضف اشتراك (أيام)</button><button data-a="suspend" class="sec">إيقاف (أيام، فاضي = مفتوح)</button></div>' +
+        '<div class="row"><button data-a="resume" class="ok">رجّع للعمل</button><button data-a="cancel" class="bad">إلغاء</button><button data-a="member" class="sec">' + (r.member ? 'إلغاء العضوية' : 'اجعله عضو') + '</button><button data-a="release" class="sec">حرر الجهاز</button><button data-a="note" class="sec">ملاحظة</button><button data-a="detail" class="sec">تفاصيل</button></div><div data-box="' + r.id + '"></div></div>').join('');
+    $('sr').onclick = () => { S.q = $('q').value; S.st = $('st').value; render(); };
+    document.querySelectorAll('[data-id]').forEach((card) => {
+      const id = parseInt(card.dataset.id, 10), r = rows.filter((x) => x.id === id)[0], days = () => { const v = parseInt(card.querySelector('[data-f=days]').value, 10); return isNaN(v) ? null : v; };
+      card.querySelectorAll('[data-a]').forEach((b) => { b.onclick = async () => { const a = b.dataset.a, d = days();
+        try {
+          if (a === 'trial') { if (!d || d < 0) return toast('اكتب عدد الأيام', 1); await rpc('admin_set_dates', { p_ent: id, p_trial_end: addDays(d), p_paid_until: r.paid_until ? new Date(r.paid_until * 1000).toISOString() : null }); }
+          else if (a === 'extend') { if (!d) return toast('اكتب عدد الأيام (سالب للخصم)', 1); await rpc('admin_extend', { p_ent: id, p_days: d }); }
+          else if (a === 'suspend') await rpc('admin_set_override', { p_ent: id, p_override: 'suspended', p_until: d ? addDays(d) : null });
+          else if (a === 'cancel') { if (!confirm('إلغاء اشتراك هذا العميل؟')) return; await rpc('admin_set_override', { p_ent: id, p_override: 'cancelled', p_until: null }); }
+          else if (a === 'resume') await rpc('admin_set_override', { p_ent: id, p_override: 'none', p_until: null });
+          else if (a === 'member') await rpc('admin_set_member', { p_ent: id, p_member: !r.member });
+          else if (a === 'release') await rpc('admin_release_device', { p_ent: id });
+          else if (a === 'detail') { return openDetail(card, r); }
+          else if (a === 'note') { const l = prompt('الاسم/التسمية', r.label || ''); if (l === null) return; const n = prompt('ملاحظة', r.note || ''); if (n === null) return; await rpc('admin_set_note', { p_ent: id, p_label: l, p_note: n }); }
+          toast('تم'); render();
+        } catch (e) { toast(e.message, 1); } }; });
+    });
+  },
+  async codes() {
+    const list = await rpc('admin_codes', { p_app: S.app, p_limit: 100 });
+    $('body').innerHTML = '<div class="card"><h2>إنشاء أكواد</h2><div class="row"><div>العدد<input id="cn" inputmode="numeric" value="1" dir="ltr"></div><div>عدد أيام الاشتراك<input id="cd" inputmode="numeric" value="30" dir="ltr"></div><div>صلاحية الكود لاستخدامه (أيام)<input id="cv" inputmode="numeric" value="90" dir="ltr"></div></div><div class="row"><div>تسمية<input id="cl" placeholder="اسم العميل (اختياري)"></div><div>النوع<select id="ck"><option value="days">أيام اشتراك</option><option value="member">عضو بدعوة (مفتوح دائمًا)</option></select></div></div><button id="mk">إنشاء</button><div id="newc"></div><div class="mu">الأكواد بتظهر مرة واحدة فقط وبتتخزن مشفرة على السيرفر. انسخها وابعتها للعميل.</div></div>' +
+      '<div class="card"><h2>الأكواد السابقة</h2><table><tr><th>النوع</th><th>أيام</th><th>تسمية</th><th>الحالة</th><th></th></tr>' + list.map((c) => '<tr><td>' + (c.kind === 'member' ? 'عضو' : 'أيام') + '</td><td>' + c.days + '</td><td>' + esc(c.label) + '</td><td>' + (c.revoked ? 'ملغي' : c.used_at ? 'مستخدم ' + fmt(c.used_at) : 'غير مستخدم، ينتهي ' + fmt(c.expires)) + '</td><td>' + (!c.revoked && !c.used_at ? '<button class="bad" data-rv="' + c.id + '">إلغاء</button>' : '') + '</td></tr>').join('') + '</table></div>';
+    $('mk').onclick = async () => { try { const member = $('ck').value === 'member'; const n = num('cn') || 1, d = member ? 1 : (num('cd') || 30);
+        const codes = await rpc('admin_make_codes', { p_app: S.app, p_count: n, p_days: d, p_plan: null, p_label: $('cl').value, p_valid_days: num('cv') || 90, p_member: member });
+        $('newc').innerHTML = '<div class="mu">انسخ الآن (مش هتظهر تاني):</div>' + codes.map((c) => '<div class="code">' + esc(c) + '</div>').join('<br>'); toast('تم إنشاء ' + codes.length + ' كود');
+      } catch (e) { toast(e.message, 1); } };
+    document.querySelectorAll('[data-rv]').forEach((b) => { b.onclick = act('admin_revoke_code', { p_id: parseInt(b.dataset.rv, 10) }, 'تم الإلغاء'); });
+  },
+  async apps() {
+    const a = S.apps.filter((x) => x.id === S.app)[0] || {};
+    $('body').innerHTML = '<div class="card"><h2>إعدادات التطبيق: ' + esc(a.name) + '</h2><div class="row"><div>الاسم<input id="an" value="' + esc(a.name) + '"></div><div>الحد الأدنى للإصدار<input id="av" dir="ltr" value="' + esc(a.min_version) + '"></div></div><div class="row"><div>مدة التجربة (أيام)<input id="at" inputmode="numeric" dir="ltr" value="' + esc(a.trial_days) + '"></div><div>أقصى أيام بدون نت (فاضي = الإعداد العام)<input id="ao" inputmode="numeric" dir="ltr" value="' + esc(a.max_offline_days == null ? '' : a.max_offline_days) + '"></div><div>الفحص كل (ساعة)<input id="ac" inputmode="numeric" dir="ltr" value="' + esc(a.check_every_hours) + '"></div></div><label><input type="checkbox" id="ate" style="width:auto"' + (a.trial_enabled ? ' checked' : '') + '> التجربة التلقائية مفعلة</label><br><label><input type="checkbox" id="aen" style="width:auto"' + (a.enabled ? ' checked' : '') + '> التطبيق شغال</label><div>رسالة تظهر للعملاء<input id="am" value="' + esc(a.message) + '"></div><button id="sv">حفظ</button></div>' +
+      '<div class="card"><h2>تطبيق جديد</h2><div class="row"><input id="ni" dir="ltr" placeholder="المعرف: حروف إنجليزية صغيرة وأرقام"><input id="nn" placeholder="الاسم"></div><button id="nw" class="sec">إضافة</button></div>';
+    $('sv').onclick = act('admin_upsert_app', null, 'تم الحفظ', null);
+    $('sv').onclick = async () => { try { await rpc('admin_upsert_app', { p_id: S.app, p_name: $('an').value, p_trial_enabled: $('ate').checked, p_trial_days: num('at') || 0, p_max_offline_days: num('ao'), p_check_every_hours: num('ac') || 24, p_min_version: $('av').value, p_enabled: $('aen').checked, p_message: $('am').value }); S.apps = await rpc('admin_apps'); toast('تم الحفظ'); } catch (e) { toast(e.message, 1); } };
+    $('nw').onclick = async () => { try { const id = $('ni').value.trim(); await rpc('admin_upsert_app', { p_id: id, p_name: $('nn').value || id, p_trial_enabled: true, p_trial_days: 7, p_max_offline_days: null, p_check_every_hours: 24, p_min_version: '', p_enabled: true, p_message: '' }); S.apps = await rpc('admin_apps'); S.app = id; toast('تمت الإضافة'); render(); } catch (e) { toast(e.message, 1); } };
+  },
+  async sales() {
+    const d = await rpc('admin_sales', { p_app: S.app });
+    $('body').innerHTML = '<div class="row"><div class="card">إجمالي الإيرادات: <b>' + esc(d.total) + ' ج</b></div><div class="card">هذا الشهر: <b>' + esc(d.month) + ' ج</b></div></div><div class="card"><h2>تسجيل عملية بيع</h2><div class="row"><input id="sc" placeholder="العميل (اسم أو يوزر)"><input id="sp" placeholder="الباقة"><input id="sa" inputmode="decimal" dir="ltr" placeholder="المبلغ (جنيه)"><input id="sn" placeholder="ملاحظة"></div><button id="sadd">إضافة</button></div><div class="card"><table><tr><th>العميل</th><th>الباقة</th><th>المبلغ</th><th>التاريخ</th><th>ملاحظة</th><th></th></tr>' + d.rows.map((r) => '<tr><td>' + esc(r.customer) + '</td><td>' + esc(r.plan_name) + '</td><td>' + esc(r.amount) + ' ج</td><td>' + fmt(r.paid) + '</td><td>' + esc(r.note) + '</td><td><button class="bad" data-sd="' + r.id + '">حذف</button></td></tr>').join('') + (d.rows.length ? '' : '<tr><td colspan="6" class="mu">لا توجد مبيعات بعد</td></tr>') + '</table></div>';
+    $('sadd').onclick = async () => { try { await rpc('admin_sale_add', { p_app: S.app, p_customer: $('sc').value, p_plan: $('sp').value, p_amount: parseFloat($('sa').value) || 0, p_note: $('sn').value }); toast('تمت الإضافة'); render(); } catch (e) { toast(e.message, 1); } };
+    document.querySelectorAll('[data-sd]').forEach((b) => { b.onclick = async () => { if (!confirm('حذف عملية البيع؟')) return; try { await rpc('admin_sale_delete', { p_id: parseInt(b.dataset.sd, 10) }); render(); } catch (e) { toast(e.message, 1); } }; });
+  },
+  async anns() {
+    const list = await rpc('admin_anns');
+    const opts = '<option value="">كل التطبيقات</option>' + S.apps.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name) + '</option>').join('');
+    $('body').innerHTML = '<div class="card"><h2>إعلان جديد</h2><input id="at" placeholder="العنوان"><textarea id="ab" rows="4" placeholder="النص"></textarea><div class="row"><select id="aa">' + opts + '</select><label><input type="checkbox" id="ac" checked style="width:auto"> مفعّل</label></div><button id="asv">نشر</button></div><div class="card"><table><tr><th>العنوان</th><th>التطبيق</th><th>الحالة</th><th></th></tr>' + list.map((a) => '<tr><td>' + esc(a.title) + '<div class="mu">' + esc(a.body) + '</div></td><td>' + esc(a.app_id || 'الكل') + '</td><td>' + (a.active ? 'مفعّل' : 'مخفي') + '</td><td><button class="sec" data-at="' + a.id + '">' + (a.active ? 'إخفاء' : 'تفعيل') + '</button> <button class="bad" data-ad="' + a.id + '">حذف</button></td></tr>').join('') + (list.length ? '' : '<tr><td colspan="4" class="mu">لا توجد إعلانات</td></tr>') + '</table></div>';
+    $('asv').onclick = async () => { try { await rpc('admin_ann_save', { p_id: null, p_title: $('at').value, p_body: $('ab').value, p_app: $('aa').value || null, p_active: $('ac').checked }); toast('تم النشر'); render(); } catch (e) { toast(e.message, 1); } };
+    document.querySelectorAll('[data-at]').forEach((b) => { b.onclick = async () => { const a = list.filter((x) => x.id === parseInt(b.dataset.at, 10))[0]; try { await rpc('admin_ann_save', { p_id: a.id, p_title: a.title, p_body: a.body, p_app: a.app_id, p_active: !a.active }); render(); } catch (e) { toast(e.message, 1); } }; });
+    document.querySelectorAll('[data-ad]').forEach((b) => { b.onclick = async () => { if (!confirm('حذف الإعلان؟')) return; try { await rpc('admin_ann_delete', { p_id: parseInt(b.dataset.ad, 10) }); render(); } catch (e) { toast(e.message, 1); } }; });
+  },
+  async resets() {
+    const list = await rpc('admin_resets');
+    $('body').innerHTML = '<div class="card"><h2>طلبات استرجاع كلمة السر</h2><table><tr><th>الإيميل</th><th>التطبيق</th><th>واتساب</th><th>التاريخ</th><th></th></tr>' + list.map((r) => '<tr><td class="mono">' + esc(r.email) + '</td><td>' + esc(r.app_id) + '</td><td class="mono">' + esc(r.whatsapp) + '</td><td>' + fmt(r.created) + '</td><td>' + (r.handled ? 'تم ' + fmt(r.handled) : '<button class="ok" data-ra="' + r.id + '">موافقة</button> <button class="sec" data-rd="' + r.id + '">تجاهل</button>') + '</td></tr>').join('') + (list.length ? '' : '<tr><td colspan="5" class="mu">لا توجد طلبات</td></tr>') + '</table><div class="mu">الموافقة تضع كلمة سر مؤقتة تظهر مرة واحدة، أرسلها للعميل على واتساب. مدة اشتراكه لا تتغير. حسابات المطور مستثناة.</div></div>';
+    document.querySelectorAll('[data-ra]').forEach((b) => { b.onclick = async () => { if (!confirm('تعيين كلمة سر مؤقتة لهذا العميل؟')) return; try { const t = await rpc('admin_reset_approve', { p_id: parseInt(b.dataset.ra, 10) }); prompt('كلمة السر المؤقتة (تظهر مرة واحدة، انسخها):', t); render(); } catch (e) { toast(e.message, 1); } }; });
+    document.querySelectorAll('[data-rd]').forEach((b) => { b.onclick = async () => { try { await rpc('admin_reset_dismiss', { p_id: parseInt(b.dataset.rd, 10) }); render(); } catch (e) { toast(e.message, 1); } }; });
+  },
+  async authform() {
+    const raw = await rpc('admin_settings'); const c = raw['auth_form_' + S.app] || {};
+    const on = (k) => c[k] !== false;
+    const F = [['scan_show', 'إظهار صورة البطاقة في التسجيل'], ['scan_req', 'صورة البطاقة إلزامية'], ['signup_google', 'التسجيل بجوجل'], ['login_google', 'الدخول بجوجل'], ['login_remember', 'تذكرني'], ['login_forgot', 'نسيت كلمة السر'], ['login_register', 'رابط إنشاء حساب']];
+    $('body').innerHTML = '<div class="card"><h2>نموذج الدخول والتسجيل: ' + esc(S.app) + '</h2><div class="mu">الحقول الأساسية (الاسم، واتساب، الإيميل، كلمة السر) ثابتة ولا تُخفى. إخفاء صورة البطاقة يجعلها اختيارية تلقائيًا.</div>' + F.map((f) => '<div><label><input type="checkbox" data-k="' + f[0] + '" style="width:auto"' + (on(f[0]) ? ' checked' : '') + '> ' + f[1] + '</label></div>').join('') + '<button id="afs">حفظ</button></div>';
+    $('afs').onclick = async () => { const cfg = {}; document.querySelectorAll('[data-k]').forEach((x) => { cfg[x.dataset.k] = x.checked; }); try { await rpc('admin_set_auth_form', { p_app: S.app, p_cfg: cfg }); toast('تم الحفظ'); render(); } catch (e) { toast(e.message, 1); } };
+  },
+  async plans() {
+    const list = await rpc('admin_plans', { p_app: S.app });
+    $('body').innerHTML = '<div class="card"><h2>باقة جديدة</h2><div class="row"><input id="pn" placeholder="الاسم"><input id="pp" inputmode="decimal" dir="ltr" placeholder="السعر"><input id="pd" inputmode="numeric" dir="ltr" placeholder="عدد الأيام"></div><textarea id="pl" dir="ltr" rows="2" placeholder=\'حدود (JSON) مثال: {"max_products":500}\'>{}</textarea><button id="pa">إضافة</button></div><div class="card"><table><tr><th>الاسم</th><th>السعر</th><th>أيام</th><th>الحدود</th><th></th></tr>' + list.map((p) => '<tr><td>' + esc(p.name) + '</td><td>' + esc(p.price) + '</td><td>' + p.days + '</td><td class="mono">' + esc(JSON.stringify(p.limits)) + '</td><td>' + (p.active ? '<button class="sec" data-off="' + p.id + '">تعطيل</button>' : 'معطلة') + '</td></tr>').join('') + '</table></div>';
+    $('pa').onclick = async () => { try { await rpc('admin_upsert_plan', { p_id: null, p_app: S.app, p_name: $('pn').value, p_price: parseFloat($('pp').value) || 0, p_days: num('pd') || 30, p_limits: JSON.parse($('pl').value || '{}'), p_ads: false, p_active: true }); toast('تمت الإضافة'); render(); } catch (e) { toast(e.message, 1); } };
+    const st0 = await rpc('admin_settings'); const pk = 'pay_info_' + S.app;
+    $('body').insertAdjacentHTML('beforeend', '<div class="card"><h2>طريقة الدفع (تظهر للعميل)</h2><textarea id="pi" rows="3" placeholder="مثال: تحويل على رقم ..."></textarea><button id="pis">حفظ</button></div>');
+    $('pi').value = st0[pk] || '';
+    $('pis').onclick = async () => { try { await rpc('admin_set_pay_info', { p_app: S.app, p_text: $('pi').value }); toast('تم الحفظ'); } catch (e) { toast(e.message, 1); } };
+    document.querySelectorAll('[data-off]').forEach((b) => { b.onclick = async () => { const p = list.filter((x) => x.id === parseInt(b.dataset.off, 10))[0]; try { await rpc('admin_upsert_plan', { p_id: p.id, p_app: S.app, p_name: p.name, p_price: p.price, p_days: p.days, p_limits: p.limits, p_ads: p.ads, p_active: false }); render(); } catch (e) { toast(e.message, 1); } }; });
+  },
+  async config() {
+    const list = await rpc('admin_configs', { p_app: S.app });
+    $('body').innerHTML = '<div class="card"><h2>إعداد جديد</h2><div class="mu">يطبق على كل عملاء التطبيق. لعميل واحد اكتب رقمه (من قائمة العملاء) في الخانة الثانية.</div><div class="row"><input id="ck" dir="ltr" placeholder="المفتاح مثل ads"><input id="cvv" dir="ltr" placeholder="القيمة JSON مثل true أو 5 أو &quot;نص&quot;"><input id="ce" dir="ltr" inputmode="numeric" placeholder="رقم العميل (اختياري)"></div><button id="cs">حفظ</button></div><div class="card"><table><tr><th>المفتاح</th><th>القيمة</th><th>النطاق</th><th></th></tr>' + list.map((c) => '<tr><td class="mono">' + esc(c.key) + '</td><td class="mono">' + esc(JSON.stringify(c.value)) + '</td><td>' + (c.entitlement_id ? 'عميل ' + c.entitlement_id : 'كل التطبيق') + '</td><td><button class="bad" data-del="' + c.id + '">حذف</button></td></tr>').join('') + '</table></div>';
+    $('cs').onclick = async () => { try { const ent = num('ce'); await rpc('admin_set_config', { p_app: ent ? null : S.app, p_ent: ent, p_key: $('ck').value.trim(), p_value: JSON.parse($('cvv').value) }); toast('تم'); render(); } catch (e) { toast(e.message, 1); } };
+    document.querySelectorAll('[data-del]').forEach((b) => { b.onclick = async () => { const c = list.filter((x) => x.id === parseInt(b.dataset.del, 10))[0]; try { await rpc('admin_set_config', { p_app: c.entitlement_id ? null : S.app, p_ent: c.entitlement_id, p_key: c.key, p_value: null }); render(); } catch (e) { toast(e.message, 1); } }; });
+  },
+  async stats() {
+    const s = await rpc('admin_stats', { p_app: S.app });
+    $('body').innerHTML = '<div class="card"><h2>إحصائيات ' + esc(S.app) + '</h2><table>' + [['total', 'الإجمالي'], ['trial', 'تجربة'], ['active', 'مشترك'], ['members', 'أعضاء'], ['suspended', 'موقوف'], ['expired', 'منتهي'], ['cancelled', 'ملغي'], ['seen_24h', 'ظهروا آخر 24 ساعة'], ['new_7d', 'جدد آخر 7 أيام']].map((k) => '<tr><td>' + k[1] + '</td><td>' + esc(s[k[0]]) + '</td></tr>').join('') + '</table></div>';
+  },
+  async settings() {
+    const st = await rpc('admin_settings'); const dl = st.dev_login_enabled !== false;
+    $('body').innerHTML = '<div class="card"><h2>أقصى أيام بدون نت (عام)</h2><div class="mu">بيطبق على أي تطبيق مش مضبوط له رقم خاص.</div><input id="go" inputmode="numeric" dir="ltr" value="' + esc(st.default_max_offline_days) + '"><button id="gs">حفظ</button></div>' +
+      '<div class="card"><h2>حد التسجيلات الجديدة اليومي (كل التطبيقات)</h2><input id="gm" inputmode="numeric" dir="ltr" value="' + esc(st.max_new_devices_per_day) + '"><button id="gms">حفظ</button></div>' +
+      '<div class="card"><h2>دخول المطور من التطبيقات</h2><div class="mu">الحالة الحالية: ' + (dl ? 'مفعّل' : 'مقفول') + '. قفله يمنع ظهور مدخل المطور في التطبيقات. لوحة التحكم الحقيقية محمية من السيرفر في الحالتين.</div><button id="dl" class="' + (dl ? 'bad' : 'ok') + '">' + (dl ? 'اقفل' : 'فعّل') + '</button></div>';
+    $('body').insertAdjacentHTML('beforeend', '<div class="card"><h2>تغيير كلمة سر دخول المطور</h2><div class="mu">10 أحرف على الأقل. بعد التغيير تبقى مسجل دخول على هذا الجهاز.</div><input id="np" type="password" autocomplete="new-password" dir="ltr" placeholder="كلمة السر الجديدة"><button id="npb">حفظ</button></div><div class="card"><h2>سجل سرعة الخادم</h2><table>' + NETLOG.slice().reverse().slice(0, 30).map((n) => '<tr><td class="mono">' + esc(n.fn) + '</td><td>' + n.ms + ' ms</td><td>' + n.st + '</td></tr>').join('') + '</table></div>');
+    $('npb').onclick = async () => { const v = $('np').value; if (v.length < 10) return toast('10 أحرف على الأقل', 1); try { const rr = await raw('/auth/v1/user', { method: 'PUT', headers: { apikey: ANON, Authorization: 'Bearer ' + S.tok, 'Content-Type': 'application/json' }, body: JSON.stringify({ password: v }) }); if (!rr.ok) throw new Error((rr.j && (rr.j.msg || rr.j.message)) || 'تعذر التغيير'); $('np').value = ''; toast('تم تغيير كلمة السر'); } catch (e) { toast(e.message, 1); } };
+    $('gs').onclick = async () => { try { await rpc('admin_set_setting', { p_key: 'default_max_offline_days', p_value: num('go') }); toast('تم'); } catch (e) { toast(e.message, 1); } };
+    $('gms').onclick = async () => { try { await rpc('admin_set_setting', { p_key: 'max_new_devices_per_day', p_value: num('gm') }); toast('تم'); } catch (e) { toast(e.message, 1); } };
+    $('dl').onclick = async () => { try { await rpc('admin_set_dev_login', { p_enabled: !dl }); render(); } catch (e) { toast(e.message, 1); } };
+  },
+  async audit() {
+    const l = await rpc('admin_audit', { p_limit: 100 });
+    $('body').innerHTML = '<div class="card"><table><tr><th>الوقت</th><th>الإجراء</th><th>تفاصيل</th></tr>' + l.map((a) => '<tr><td>' + fmt(a.at) + '</td><td>' + esc(a.action) + '</td><td class="mono">' + esc(JSON.stringify(a.detail)) + '</td></tr>').join('') + '</table></div>';
+  },
+  async export() {
+    $('body').innerHTML = '<div class="card"><h2>نسخة احتياطية</h2><div class="mu">الباقة المجانية في Supabase ما فيهاش نسخ تلقائي. نزّل النسخة بانتظام واحتفظ بيها على Google Drive بتاعك. فيها العملاء والاشتراكات والأكواد (مشفرة) والإعدادات.</div><button id="ex">تنزيل نسخة JSON</button></div>';
+    $('ex').onclick = async () => { try { const d = await rpc('admin_export'); const a = document.createElement('a'); a.href = 'data:application/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(d, null, 1)); a.download = 'backup-' + new Date().toISOString().slice(0, 10) + '.json'; document.body.appendChild(a); a.click(); a.remove(); toast('تم التنزيل'); } catch (e) { toast(e.message, 1); } };
+  },
+};
+boot();
+</script>
+</body></html>
