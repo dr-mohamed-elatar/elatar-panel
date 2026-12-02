@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://dghhqyeuwrmllnlgqqzb.supabase.co; img-src data:; base-uri 'none'; form-action 'none'">
+<title>إدارة المتجر - كلمة سر جديدة</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0f0f0f;color:#fff;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;min-height:100vh;display:flex;justify-content:center;padding:64px 16px 24px}
+.card{width:100%;max-width:384px}
+.logo{width:80px;height:80px;border-radius:50%;background:linear-gradient(135deg,#a78bfa,#7c3aed);display:flex;align-items:center;justify-content:center;margin:0 auto 12px}
+h1{font-size:20px;text-align:center;margin:0 0 8px}
+h2{font-size:24px;text-align:center;margin:0 0 8px}
+.sub{color:#9a9a9a;text-align:center;font-size:14px;margin-bottom:16px}
+.f{position:relative;margin-bottom:12px}
+input{width:100%;height:53px;border-radius:12px;background:#1b1b1b;border:1px solid #2a2a2a;color:#fff;font-size:16px;padding:0 12px 0 48px;text-align:right;outline:none}
+input:focus{border-color:#7c3aed}
+.eye{position:absolute;left:4px;top:4px;width:45px;height:45px;background:none;border:0;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center}
+button.go{width:100%;height:46px;border-radius:14px;background:#7c3aed;color:#fff;border:0;font-size:16px;font-weight:700;cursor:pointer}
+button.go:disabled{opacity:.5}
+#msg{margin-top:12px;text-align:center;font-size:14px;min-height:20px}
+.err{color:#f87171}.ok{color:#34d399}
+.note{color:#9a9a9a;text-align:center;font-size:14px;margin-top:20px;line-height:1.8}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="logo"><svg width="40" height="40" viewBox="0 0 24 24" fill="#fff"><path d="M4 4h16v2l1 5v2h-1v7h-8v-7H8v7H4v-7H3v-2l1-5V4zm1.6 2l-.6 3h14l-.6-3H5.6z"/></svg></div>
+  <h1>إدارة المتجر</h1>
+  <h2>كلمة سر جديدة</h2>
+  <div class="sub" id="sub">اكتب كلمة السر الجديدة (8 حروف على الأقل)</div>
+  <div id="form">
+    <div class="f"><input id="p1" type="password" placeholder="كلمة السر الجديدة" autocomplete="new-password"><button type="button" class="eye" id="eye" aria-label="إظهار كلمة السر"><svg width="24" height="24" viewBox="0 0 24 24" fill="#fff"><path d="M12 4.5C7 4.5 2.7 7.6 1 12c1.7 4.4 6 7.5 11 7.5s9.3-3.1 11-7.5c-1.7-4.4-6-7.5-11-7.5zM12 17a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z"/></svg></button></div>
+    <div class="f"><input id="p2" type="password" placeholder="أعد كتابة كلمة السر" autocomplete="new-password"></div>
+    <button class="go" id="go">تغيير كلمة السر</button>
+  </div>
+  <div id="msg"></div>
+  <div class="note" id="note"></div>
+</div>
+<script>
+(function(){
+  var URL_='https://dghhqyeuwrmllnlgqqzb.supabase.co', ANON='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRnaGhxeWV1d3JtbGxubGdxcXpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxMzcyOTUsImV4cCI6MjExMTcxMzI5NX0.L-Fcw5iixDOV-j5fOEm3cAUzOKfRex3gUas5bvvs3JI';
+  var $=function(i){return document.getElementById(i)};
+  var h=location.hash.replace(/^#/,''), q={};
+  h.split('&').forEach(function(kv){var i=kv.indexOf('=');if(i>0)q[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1).replace(/\+/g,' '))});
+  var token=(q.type==='recovery'&&q.access_token)?q.access_token:null;
+  try{history.replaceState(null,'',location.pathname)}catch(e){}   // do not keep the token in the address bar
+  function say(t,c){var m=$('msg');m.textContent=t;m.className=c||''}
+  if(!token){
+    $('form').style.display='none';$('sub').textContent='';
+    say(q.error_description?'الرابط منتهي أو استُخدم قبل كده':'افتح الرابط اللي وصلك في الإيميل. لو انتهى، اطلب رابط جديد من التطبيق (نسيت كلمة السر).','err');
+    return;
+  }
+  var show=false;
+  $('eye').onclick=function(){show=!show;$('p1').type=show?'text':'password';$('p2').type=show?'text':'password'};
+  $('go').onclick=function(){
+    var a=$('p1').value,b=$('p2').value;
+    if(a.length<8)return say('كلمة السر 8 حروف على الأقل','err');
+    if(a!==b)return say('الكلمتين مش متطابقتين','err');
+    $('go').disabled=true;say('جاري...','');
+    var ctl=new AbortController(),t=setTimeout(function(){ctl.abort()},10000);
+    fetch(URL_+'/auth/v1/user',{method:'PUT',signal:ctl.signal,headers:{apikey:ANON,Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({password:a})})
+    .then(function(r){return r.text().then(function(tx){var j=null;try{j=tx?JSON.parse(tx):null}catch(e){}return{c:r.status,j:j}})})
+    .then(function(r){
+      if(r.c>=200&&r.c<300){$('form').style.display='none';$('sub').textContent='';say('تم تغيير كلمة السر','ok');$('note').textContent='ارجع للتطبيق وسجّل دخول بكلمة السر الجديدة.';token=null;return}
+      $('go').disabled=false;
+      if(r.c===401||r.c===403)return say('الرابط منتهي، اطلب رابط جديد من التطبيق','err');
+      var m=r.j&&String(r.j.msg||r.j.message||'');
+      say(m&&m.indexOf('password')>=0?'كلمة السر ضعيفة أو مستخدمة قبل كده':'تعذر تغيير كلمة السر','err');
+    },function(){$('go').disabled=false;say('تعذر الاتصال بالإنترنت','err')})
+    .then(function(){clearTimeout(t)});
+  };
+})();
+</script>
+</body>
+</html>
